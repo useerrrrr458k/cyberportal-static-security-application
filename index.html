@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    CSP (balise meta : GitHub Pages ne permet pas de définir des en-têtes HTTP).
+    'unsafe-inline' est conservé pour script-src UNIQUEMENT pour que la démo XSS du
+    "Mode Vulnérable" fonctionne. En production : le retirer (voir README).
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#070b14">
+  <meta name="description" content="CyberPortal - portail client sécurisé : tickets d'incidents, coffre-fort de fichiers et console SOC (projet Bac Pro CIEL).">
+  <title>CyberPortal - Portail client sécurisé</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1627'/%3E%3Cpath d='M16 4l10 4v8c0 6-4 10-10 12C10 26 6 22 6 16V8z' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mode="secure">
+  <a class="skip-link" href="#main">Aller au contenu</a>
+
+  <div id="boot" class="boot" role="status" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <p>Initialisation du moteur cryptographique…</p>
+  </div>
+
+  <div id="mode-banner" class="mode-banner" role="alert" hidden>
+    ⚠ MODE VULNÉRABLE ACTIF - protections XSS, anti-brute-force, captcha, filtre de fichiers et garde 2FA DÉSACTIVÉS (démonstration pédagogique)
+  </div>
+
+  <header class="app-header">
+    <a class="brand" href="#/login" aria-label="CyberPortal - accueil">
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M16 3l11 4.5V16c0 6.2-4.4 10.4-11 13C9.4 26.400 5 22.200 5 16V7.500z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 16l3.500 3.500L21 12.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Cyber<b>Portal</b></span>
+    </a>
+    <button id="nav-toggle" class="btn ghost small nav-toggle" aria-expanded="false" aria-controls="main-nav">☰ Menu</button>
+    <nav id="main-nav" class="main-nav" aria-label="Navigation principale"></nav>
+    <div class="header-right">
+      <span id="mode-chip" class="chip chip-ok" title="Mode de sécurité courant">🛡 Mode sécurisé</span>
+      <div id="session-box" class="session-box" hidden>
+        <span id="user-chip" class="user-chip"></span>
+        <span class="idle" title="Déconnexion automatique après 10 minutes d'inactivité">⏱ <span id="idle-timer">10:00</span></span>
+        <button id="btn-logout" class="btn ghost small" type="button">Déconnexion</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+
+    <!-- ===================== CONNEXION ===================== -->
+    <section id="view-login" class="view" hidden aria-labelledby="h-login">
+      <div class="auth-layout">
+        <div class="hero">
+          <p class="eyebrow">Projet Terminale Bac Pro CIEL</p>
+          <h1 id="h-login">Votre portail client,<br><span class="grad">blindé par conception.</span></h1>
+          <p class="lead">Tickets d'incidents, coffre-fort de fichiers et supervision SOC. Mots de passe hachés en PBKDF2, double authentification TOTP, analyse des octets de signature des fichiers et journal d'audit chaîné.</p>
+          <ul class="feature-list">
+            <li><span>🔐</span> PBKDF2-SHA256 · 210 000 itérations · sel unique</li>
+            <li><span>📱</span> 2FA TOTP RFC 6238 (Google Authenticator)</li>
+            <li><span>🧬</span> Magic Bytes : un .exe renommé en .pdf est détecté</li>
+            <li><span>📡</span> Journal SOC en temps réel avec export CSV / JSON</li>
+          </ul>
+          <details class="demo-box">
+            <summary>Comptes de démonstration</summary>
+            <div class="demo-grid">
+              <div><strong>admin</strong><code>Admin#CyberPortal2025</code><button class="btn ghost small" type="button" data-fill data-user="admin" data-pass="Admin#CyberPortal2025">Remplir</button></div>
+              <div><strong>client</strong><code>Client#CyberPortal2025</code><button class="btn ghost small" type="button" data-fill data-user="client" data-pass="Client#CyberPortal2025">Remplir</button></div>
+            </div>
+            <p class="muted small">Le code TOTP est affiché à l'étape 2 (mode démo). Secrets de démo : admin <code>JBSWY3DPEHPK3PXP</code> · client <code>KRSXG5CTMVRXEZLU</code>.</p>
+          </details>
+        </div>
+
+        <div class="card auth-card">
+          <!-- Étape 1 -->
+          <form id="login-form" autocomplete="off" novalidate>
+            <h2>Connexion</h2>
+            <p class="muted">Étape 1/2 - identifiants</p>
+            <input type="hidden" name="csrf">
+            <div class="field">
+              <label for="login-username">Nom d'utilisateur</label>
+              <input id="login-username" name="username" type="text" maxlength="64" autocomplete="username" required>
+            </div>
+            <div class="field">
+              <label for="login-password">Mot de passe</label>
+              <div class="input-group">
+                <input id="login-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+                <button id="toggle-pwd" class="btn ghost small" type="button" aria-label="Afficher le mot de passe">👁</button>
+              </div>
+            </div>
+            <div class="field captcha-row">
+              <label for="captcha-a">Captcha anti-robot : <strong id="captcha-q" class="captcha-q"></strong></label>
+              <div class="input-group">
+                <input id="captcha-a" name="captcha" type="text" inputmode="numeric" maxlength="4" autocomplete="off" required>
+                <button id="captcha-refresh" class="btn ghost small" type="button" aria-label="Nouveau défi">↻</button>
+              </div>
+            </div>
+            <div id="lock-alert" class="alert danger" role="alert" hidden>
+              🔒 Compte verrouillé (anti-brute-force). Nouvelle tentative possible dans <strong id="lock-timer">15:00</strong>
+            </div>
+            <p id="login-error" class="form-msg error" role="alert"></p>
+            <button id="login-submit" class="btn primary block" type="submit">Continuer →</button>
+            <p class="center muted">Pas encore de compte ? <a href="#/register">Créer un compte</a></p>
+          </form>
+
+          <!-- Étape 2 : 2FA -->
+          <form id="mfa-form" autocomplete="off" novalidate hidden>
+            <h2>Double authentification</h2>
+            <p class="muted">Étape 2/2 - saisissez le code à 6 chiffres de votre application TOTP.</p>
+            <input type="hidden" name="csrf">
+            <div class="field">
+              <label for="mfa-code">Code TOTP</label>
+              <input id="mfa-code" name="code" class="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+            </div>
+            <p id="mfa-hint" class="alert info"></p>
+            <p id="mfa-error" class="form-msg error" role="alert"></p>
+            <button class="btn primary block" type="submit">Vérifier et se connecter</button>
+            <button id="mfa-cancel" class="btn ghost block" type="button">← Retour</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== INSCRIPTION ===================== -->
+    <section id="view-register" class="view" hidden aria-labelledby="h-register">
+      <div class="card narrow">
+        <form id="register-form" autocomplete="off" novalidate>
+          <h1 id="h-register" class="h2">Créer un compte</h1>
+          <p class="muted">Politique ANSSI / CNIL : 12 caractères minimum, majuscule, minuscule, chiffre et caractère spécial.</p>
+          <input type="hidden" name="csrf">
+          <div class="grid-2">
+            <div class="field">
+              <label for="reg-username">Nom d'utilisateur</label>
+              <input id="reg-username" name="username" type="text" maxlength="20" autocomplete="username" required>
+              <small class="muted">3 à 20 caractères : lettres, chiffres, _ ou -</small>
+            </div>
+            <div class="field">
+              <label for="reg-email">E-mail</label>
+              <input id="reg-email" name="email" type="email" maxlength="100" autocomplete="email" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="reg-password">Mot de passe</label>
+            <input id="reg-password" name="password" type="password" maxlength="128" autocomplete="new-password" required>
+            <div id="pw-meter" class="meter" data-score="-1" aria-hidden="true"><div class="bar"></div></div>
+            <p class="meter-label"><span id="pw-label">-</span> <span id="pw-entropy" class="muted"></span></p>
+            <ul id="pw-rules" class="rules">
+              <li data-rule="length">12 caractères minimum</li>
+              <li data-rule="upper">Une majuscule</li>
+              <li data-rule="lower">Une minuscule</li>
+              <li data-rule="digit">Un chiffre</li>
+              <li data-rule="special">Un caractère spécial</li>
+            </ul>
+          </div>
+          <div class="field">
+            <label for="reg-confirm">Confirmation du mot de passe</label>
+            <input id="reg-confirm" name="confirm" type="password" maxlength="128" autocomplete="new-password" required>
+          </div>
+          <div class="field captcha-row">
+            <label for="reg-captcha-a">Captcha anti-robot : <strong id="reg-captcha-q" class="captcha-q"></strong></label>
+            <div class="input-group">
+              <input id="reg-captcha-a" name="captcha" type="text" inputmode="numeric" maxlength="4" autocomplete="off" required>
+              <button id="reg-captcha-refresh" class="btn ghost small" type="button" aria-label="Nouveau défi">↻</button>
+            </div>
+          </div>
+          <label class="check">
+            <input id="reg-consent" name="consent" type="checkbox" required>
+            <span>J'accepte le traitement de mes données décrit dans les <button class="link" type="button" data-open-legal>mentions légales &amp; politique RGPD</button> (obligatoire).</span>
+          </label>
+          <p id="register-error" class="form-msg error" role="alert"></p>
+          <button class="btn primary block" type="submit">Créer mon compte</button>
+          <p class="center muted">Déjà inscrit ? <a href="#/login">Se connecter</a></p>
+        </form>
+
+        <div id="register-success" hidden>
+          <h2>✅ Compte créé</h2>
+          <p>Enregistrez ce secret dans Google Authenticator / FreeOTP (« saisie manuelle », type temporel) :</p>
+          <p class="secret" id="reg-secret"></p>
+          <p class="alert info">Mode démo - code actuel : <strong id="reg-code" class="mono">------</strong></p>
+          <p class="muted small">URI otpauth : <code id="reg-uri" class="wrap"></code></p>
+          <a class="btn primary block" href="#/login" id="reg-goto-login">Aller à la connexion</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ESPACE CLIENT ===================== -->
+    <section id="view-client" class="view" hidden aria-labelledby="h-client">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Espace client</p>
+          <h1 id="h-client" class="h2">Bienvenue, <span id="client-name"></span></h1>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" data-group="client">
+        <button class="tab active" role="tab" data-tab="tickets" type="button">🎫 Tickets</button>
+        <button class="tab" role="tab" data-tab="vault" type="button">🗄 Coffre-fort</button>
+        <button class="tab" role="tab" data-tab="account" type="button">👤 Mon compte &amp; RGPD</button>
+      </div>
+
+      <div class="tab-panel" data-group="client" data-panel="tickets">
+        <div class="split">
+          <form id="ticket-form" class="card" autocomplete="off" novalidate>
+            <h2>Nouveau ticket d'incident</h2>
+            <input type="hidden" name="csrf">
+            <div class="field">
+              <label for="t-title">Titre</label>
+              <input id="t-title" name="title" type="text" maxlength="100" required>
+            </div>
+            <div class="field">
+              <label for="t-prio">Priorité</label>
+              <select id="t-prio" name="priority">
+                <option>BASSE</option><option selected>MOYENNE</option><option>HAUTE</option><option>CRITIQUE</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="t-desc">Description</label>
+              <textarea id="t-desc" name="description" rows="5" maxlength="2000" required></textarea>
+            </div>
+            <details class="payloads">
+              <summary>Charges de test (démo jury)</summary>
+              <button class="btn ghost small" type="button" data-payload="xss1">XSS &lt;img onerror&gt;</button>
+              <button class="btn ghost small" type="button" data-payload="xss2">XSS &lt;script&gt;</button>
+              <button class="btn ghost small" type="button" data-payload="sqli">SQLi ' OR 1=1 --</button>
+            </details>
+            <p id="ticket-error" class="form-msg error" role="alert"></p>
+            <button class="btn primary block" type="submit">Envoyer le ticket</button>
+          </form>
+          <div>
+            <h2 class="h3">Mes tickets <span id="ticket-count" class="badge"></span></h2>
+            <div id="ticket-list" class="ticket-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-group="client" data-panel="vault" hidden>
+        <div class="split">
+          <div class="card">
+            <h2>Déposer un fichier</h2>
+            <p class="muted">Formats : PDF, PNG, JPG, GIF, TXT - 300 Ko max. Les octets d'en-tête (Magic Bytes) sont analysés, pas l'extension.</p>
+            <label id="drop-zone" class="drop-zone" for="file-input">
+              <span class="big">📁</span>
+              <strong>Glissez un fichier ici</strong>
+              <span class="muted">ou cliquez pour parcourir</span>
+              <input id="file-input" type="file" multiple hidden>
+            </label>
+            <details class="payloads" open>
+              <summary>Fichiers de test (démo jury)</summary>
+              <div class="btn-row">
+                <button class="btn ghost small" type="button" data-demo-file="real-pdf">✔ Vrai PDF</button>
+                <button class="btn ghost small" type="button" data-demo-file="real-png">✔ Vrai PNG</button>
+                <button class="btn ghost small danger-text" type="button" data-demo-file="fake-pdf">✖ EXE renommé .pdf</button>
+                <button class="btn ghost small danger-text" type="button" data-demo-file="webshell-jpg">✖ Webshell PHP .jpg</button>
+                <button class="btn ghost small danger-text" type="button" data-demo-file="polyglot">✖ Polyglotte .php.pdf</button>
+              </div>
+            </details>
+            <div id="file-analysis" class="analysis" hidden aria-live="polite"></div>
+          </div>
+          <div>
+            <h2 class="h3">Mon coffre-fort <span id="file-count" class="badge"></span></h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Fichier</th><th>Propriétaire</th><th>Type réel</th><th>Taille</th><th>SHA-256</th><th>Actions</th></tr></thead>
+                <tbody id="file-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-group="client" data-panel="account" hidden>
+        <div class="split">
+          <div class="card">
+            <h2>Mon profil</h2>
+            <dl id="acc-info" class="dl"></dl>
+            <h3>Double authentification (TOTP)</h3>
+            <p class="muted">Secret partagé (ne le communiquez à personne) :</p>
+            <p class="secret" id="acc-secret">••••••••••••••••</p>
+            <div class="btn-row">
+              <button id="btn-reveal-2fa" class="btn ghost small" type="button">Afficher le secret</button>
+            </div>
+            <p class="alert info" id="acc-code-box" hidden>Code actuel : <strong id="acc-code" class="mono">------</strong></p>
+          </div>
+          <div class="card">
+            <h2>Mes données (RGPD)</h2>
+            <p class="muted">Conformément aux articles 15, 17 et 20 du RGPD, vous pouvez exporter ou effacer vos données. Elles sont stockées uniquement dans votre navigateur (LocalStorage).</p>
+            <div class="btn-row">
+              <button id="btn-export-me" class="btn ghost" type="button">⬇ Exporter mes données (JSON)</button>
+              <button id="btn-erase" class="btn danger" type="button">🗑 Droit à l'oubli - Supprimer mes données</button>
+            </div>
+            <p class="muted small">Les journaux de sécurité sont conservés sous forme pseudonymisée (obligation de traçabilité - intérêt légitime de sécurité).</p>
+            <button class="link" type="button" data-open-legal>Lire les mentions légales &amp; la politique RGPD</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ADMIN SOC ===================== -->
+    <section id="view-admin" class="view" hidden aria-labelledby="h-admin">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Console SOC - temps réel</p>
+          <h1 id="h-admin" class="h2">Supervision de la sécurité</h1>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" data-group="admin">
+        <button class="tab active" role="tab" data-tab="soc" type="button">📡 Journal SOC</button>
+        <button class="tab" role="tab" data-tab="users" type="button">👥 Utilisateurs</button>
+        <button class="tab" role="tab" data-tab="tickets" type="button">🎫 Tous les tickets</button>
+        <button class="tab" role="tab" data-tab="settings" type="button">⚙ Sécurité &amp; Mode démo</button>
+      </div>
+
+      <div class="tab-panel" data-group="admin" data-panel="soc">
+        <div class="stats">
+          <div class="stat"><span class="stat-n" id="stat-total">0</span><span>Événements</span></div>
+          <div class="stat crit"><span class="stat-n" id="stat-critical">0</span><span>Critiques</span></div>
+          <div class="stat warn"><span class="stat-n" id="stat-blocked">0</span><span>Attaques bloquées</span></div>
+          <div class="stat"><span class="stat-n" id="stat-locked">0</span><span>Comptes verrouillés</span></div>
+        </div>
+        <div class="toolbar">
+          <select id="log-level" aria-label="Filtrer par niveau">
+            <option value="">Tous niveaux</option><option>INFO</option><option>WARNING</option><option>HIGH</option><option>CRITICAL</option>
+          </select>
+          <input id="log-search" type="search" placeholder="Rechercher (utilisateur, type, message)…" aria-label="Rechercher dans les logs">
+          <span class="spacer"></span>
+          <button id="btn-export-csv" class="btn ghost small" type="button">⬇ Export CSV</button>
+          <button id="btn-export-json" class="btn ghost small" type="button">⬇ Export JSON</button>
+          <button id="btn-verify-logs" class="btn ghost small" type="button">🔗 Vérifier l'intégrité</button>
+          <button id="btn-clear-logs" class="btn danger small" type="button">Purger</button>
+        </div>
+        <p id="log-integrity" class="alert info" hidden></p>
+        <div class="table-wrap tall">
+          <table class="logs">
+            <thead><tr><th>#</th><th>Horodatage</th><th>Niveau</th><th>Type</th><th>Utilisateur</th><th>Message</th><th>Mode</th></tr></thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-group="admin" data-panel="users" hidden>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Utilisateur</th><th>E-mail</th><th>Rôle</th><th>Statut</th><th>Dernière connexion</th><th>Actions</th></tr></thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-group="admin" data-panel="tickets" hidden>
+        <div id="admin-ticket-list" class="ticket-list"></div>
+      </div>
+
+      <div class="tab-panel" data-group="admin" data-panel="settings" hidden>
+        <div class="split">
+          <div class="card">
+            <h2>Interrupteur Mode Sécurisé / Vulnérable</h2>
+            <p class="muted">Désactive temporairement XSS, brute-force, captcha, filtre de fichiers et garde 2FA pour une démonstration Avant / Après. Réservé à l'administrateur.</p>
+            <label class="switch big-switch">
+              <input id="toggle-mode" type="checkbox" role="switch">
+              <span class="slider" aria-hidden="true"></span>
+              <span id="toggle-mode-label">Mode sécurisé</span>
+            </label>
+            <label class="switch">
+              <input id="toggle-demo2fa" type="checkbox" role="switch">
+              <span class="slider" aria-hidden="true"></span>
+              <span>Afficher le code TOTP à l'écran (mode démo)</span>
+            </label>
+            <hr>
+            <button id="btn-reset-demo" class="btn danger" type="button">↺ Réinitialiser toute la démo</button>
+          </div>
+          <div class="card">
+            <h2>État des protections</h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Protection</th><th>État</th></tr></thead>
+                <tbody id="protection-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span>© 2025 CyberPortal - Projet Terminale Bac Pro CIEL · Application 100 % statique (GitHub Pages)</span>
+    <span>
+      <button class="link" type="button" data-open-legal>Mentions légales &amp; RGPD</button>
+      · <a href="https://www.cnil.fr/fr/passer-au-mot-de-passe" target="_blank" rel="noopener noreferrer">Recommandations CNIL</a>
+    </span>
+  </footer>
+
+  <!-- Bandeau RGPD -->
+  <div id="consent-banner" class="consent" role="dialog" aria-label="Information RGPD" hidden>
+    <p>🍪 Ce site n'utilise <strong>aucun cookie de traçage</strong>. Vos données restent dans votre navigateur (LocalStorage) et ne sont transmises à aucun serveur.
+      <button class="link" type="button" data-open-legal>En savoir plus</button></p>
+    <button id="consent-accept" class="btn primary small" type="button">J'ai compris</button>
+  </div>
+
+  <!-- Modale mentions légales -->
+  <dialog id="dlg-legal" class="dialog" aria-labelledby="legal-title">
+    <div class="dialog-body">
+      <h2 id="legal-title">Mentions légales &amp; politique de confidentialité</h2>
+      <h3>Éditeur</h3>
+      <p>CyberPortal est un projet pédagogique réalisé dans le cadre de l'épreuve de Terminale Bac Pro CIEL. Il ne constitue pas un service commercial. Hébergement : GitHub Pages (GitHub, Inc.).</p>
+      <h3>Données traitées</h3>
+      <p>Nom d'utilisateur, e-mail, empreinte du mot de passe (PBKDF2-SHA256 + sel), secret TOTP, tickets, fichiers déposés et journaux de sécurité.</p>
+      <h3>Finalités et base légale</h3>
+      <p>Fourniture du service de démonstration (consentement, art. 6.1.a RGPD) et sécurité du système (intérêt légitime, art. 6.1.f).</p>
+      <h3>Lieu de stockage et durée</h3>
+      <p>Toutes les données sont conservées <strong>uniquement dans le LocalStorage de votre navigateur</strong> ; aucune donnée n'est envoyée à un serveur. Elles disparaissent quand vous les supprimez (droit à l'oubli) ou videz le stockage du navigateur. Les journaux sont limités à 500 entrées.</p>
+      <h3>Vos droits</h3>
+      <p>Accès, rectification, effacement, portabilité (export JSON) et opposition : exercez-les depuis « Mon compte &amp; RGPD ». Réclamation possible auprès de la CNIL (cnil.fr).</p>
+      <h3>Cookies</h3>
+      <p>Aucun cookie. Un jeton de session aléatoire est conservé dans le SessionStorage et supprimé à la fermeture de l'onglet.</p>
+      <div class="btn-row"><button class="btn primary" type="button" data-close-dialog>Fermer</button></div>
+    </div>
+  </dialog>
+
+  <!-- Modale droit à l'oubli -->
+  <dialog id="dlg-erase" class="dialog" aria-labelledby="erase-title">
+    <div class="dialog-body">
+      <h2 id="erase-title">Supprimer définitivement mes données</h2>
+      <p>Votre compte, vos tickets et vos fichiers seront effacés de ce navigateur. Cette action est <strong>irréversible</strong>.</p>
+      <div class="field">
+        <label for="erase-input">Tapez <code>SUPPRIMER</code> pour confirmer</label>
+        <input id="erase-input" type="text" autocomplete="off">
+      </div>
+      <div class="btn-row">
+        <button id="erase-confirm" class="btn danger" type="button" disabled>Supprimer mes données</button>
+        <button class="btn ghost" type="button" data-close-dialog>Annuler</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <noscript><p class="noscript">JavaScript est requis pour utiliser CyberPortal.</p></noscript>
+  <script src="js/crypto-security.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
